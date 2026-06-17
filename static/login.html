@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Radar // Security Access</title>
+    <!-- Google Fonts: Outfit & Fira Code -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -2;
+            pointer-events: none;
+            background-color: #06080c;
+        }
+        
+        .login-container {
+            width: 100%;
+            max-width: 420px;
+            padding: 2rem;
+            z-index: 1;
+        }
+
+        /* Entrance Fade-in and Slide-up Keyframes */
+        @keyframes fadeInSlideUp {
+            0% {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Error Shake Keyframes */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+
+        /* Button Pulse Keyframes */
+        @keyframes neonPulse {
+            0% {
+                box-shadow: 0 0 5px rgba(56, 189, 248, 0.2);
+            }
+            50% {
+                box-shadow: 0 0 18px rgba(56, 189, 248, 0.5), 0 0 25px rgba(56, 189, 248, 0.15);
+            }
+            100% {
+                box-shadow: 0 0 5px rgba(56, 189, 248, 0.2);
+            }
+        }
+
+        .login-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 2.5rem 2rem;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            transition: border-color var(--transition-normal);
+            
+            /* Apply Entrance Animation */
+            animation: fadeInSlideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .login-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: linear-gradient(90deg, var(--neon-blue), transparent);
+        }
+
+        /* Apply Error Glow */
+        .login-card.error-glow {
+            border-color: rgba(239, 68, 68, 0.4);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.15);
+        }
+
+        .login-card.error-glow::before {
+            background: linear-gradient(90deg, var(--neon-red), transparent);
+        }
+
+        /* Apply Error Shake Class */
+        .login-card.shake {
+            animation: shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+        }
+
+        .login-header {
+            text-align: center;
+        }
+
+        .login-header h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .login-header p {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .form-group label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .form-group input {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            color: var(--text-primary);
+            padding: 0.75rem 1rem;
+            font-size: 0.9rem;
+            outline: none;
+            transition: all var(--transition-fast);
+            font-family: var(--font-mono);
+        }
+
+        .form-group input:focus {
+            border-color: var(--neon-blue);
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.15);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .login-btn {
+            background: rgba(56, 189, 248, 0.08);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            color: var(--neon-blue);
+            padding: 0.75rem;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            letter-spacing: 2px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all var(--transition-fast);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .login-btn:hover {
+            background: var(--neon-blue);
+            color: #0c0e12;
+            animation: neonPulse 1.5s infinite ease-in-out;
+        }
+
+        .login-btn:active {
+            transform: scale(0.98);
+        }
+
+        .login-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .error-message {
+            background: rgba(239, 68, 68, 0.05);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            color: var(--neon-red);
+            font-size: 0.8rem;
+            padding: 0.75rem;
+            border-radius: 6px;
+            display: none;
+            align-items: center;
+            gap: 0.5rem;
+            text-align: center;
+            justify-content: center;
+        }
+
+        @keyframes pulse-error {
+            0% { opacity: 0.6; }
+            100% { opacity: 1; }
+        }
+        
+        .error-message.show {
+            display: flex;
+            animation: pulse-error 0.5s ease;
+        }
+    </style>
+    <style>
+      @keyframes logoReveal {
+        0% { opacity: 0; transform: scale(0.85) translateY(15px); letter-spacing: normal; text-shadow: 0 0 0 rgba(6, 182, 212, 0); }
+        100% { opacity: 1; transform: scale(1) translateY(0); letter-spacing: 0.2em; text-shadow: 0 0 20px rgba(6, 182, 212, 0.6); }
+      }
+      @keyframes formPop {
+        0% { opacity: 0; transform: scale(0.95) translateY(15px); }
+        60% { opacity: 1; transform: scale(1.02) translateY(-2px); }
+        100% { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      .animate-aegis-logo { animation: logoReveal 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+      .animate-aegis-form { opacity: 0; animation: formPop 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1s forwards; }
+      
+      .text-4xl { font-size: 2.25rem !important; }
+      .font-black { font-weight: 900 !important; }
+      .text-white { color: #ffffff !important; }
+      .tracking-widest { letter-spacing: 0.2em !important; }
+    </style>
+</head>
+<body>
+    <!-- Canvas background animation -->
+    <canvas id="bg-canvas"></canvas>
+    
+    <div class="cyber-overlay" style="z-index: -1;"></div>
+    
+    <div class="login-container">
+        <div class="login-card" id="login-card">
+            <div class="animate-aegis-logo">
+                <div class="login-header">
+                    <h2 class="text-4xl font-black text-white tracking-widest">AEGIS</h2>
+                    <p>SECURE SYSTEM // GATEKEEPER</p>
+                </div>
+            </div>
+            
+            <div class="error-message" id="error-message">
+                Invalid credentials. Access Denied.
+            </div>
+            
+            <form id="login-form" onsubmit="handleLogin(event)">
+                <div class="animate-aegis-form" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                    <div class="form-group">
+                        <label for="username">Operator Username</label>
+                        <input type="text" id="username" required autocomplete="username" placeholder="operator_id">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="password">Access Token</label>
+                        <input type="password" id="password" required autocomplete="current-password" placeholder="••••••••">
+                    </div>
+                    
+                    <button type="submit" class="login-btn" id="login-btn">
+                        Authenticate &rarr;
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- Canvas Particle Animation Loop ---
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+        
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+        
+        const numParticles = 65;
+        const particles = [];
+        const maxDist = 120;
+        
+        class Particle {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.vx = (Math.random() - 0.5) * 0.3;
+                this.vy = (Math.random() - 0.5) * 0.3;
+                this.radius = Math.random() * 1.5 + 1;
+                // Mostly dark grey/blue particles, with occasional neon blue node
+                this.color = Math.random() > 0.85 ? 'rgba(56, 189, 248, 0.6)' : 'rgba(71, 85, 105, 0.4)';
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                
+                if (this.x < 0 || this.x > width) this.vx *= -1;
+                if (this.y < 0 || this.y > height) this.vy *= -1;
+            }
+            
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+            }
+        }
+        
+        for (let i = 0; i < numParticles; i++) {
+            particles.push(new Particle());
+        }
+        
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // Draw connecting lines
+            for (let i = 0; i < numParticles; i++) {
+                const p1 = particles[i];
+                for (let j = i + 1; j < numParticles; j++) {
+                    const p2 = particles[j];
+                    const dx = p1.x - p2.x;
+                    const dy = p1.y - p2.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist < maxDist) {
+                        const alpha = (1 - dist / maxDist) * 0.12;
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                    }
+                }
+            }
+            
+            // Update and draw nodes
+            for (let i = 0; i < numParticles; i++) {
+                particles[i].update();
+                particles[i].draw();
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        animate();
+
+        // --- Authentication Handler ---
+        async function handleLogin(e) {
+            e.preventDefault();
+            
+            const usernameInput = document.getElementById('username');
+            const passwordInput = document.getElementById('password');
+            const loginBtn = document.getElementById('login-btn');
+            const loginCard = document.getElementById('login-card');
+            const errMsg = document.getElementById('error-message');
+            
+            // Clear prior states
+            errMsg.classList.remove('show');
+            loginCard.classList.remove('error-glow', 'shake');
+            
+            loginBtn.disabled = true;
+            loginBtn.textContent = 'Verifying...';
+            
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: usernameInput.value,
+                        password: passwordInput.value
+                    })
+                });
+                
+                if (res.status === 401) {
+                    throw new Error('Unauthorized Access');
+                }
+                
+                if (!res.ok) {
+                    throw new Error('Authentication failed');
+                }
+                
+                const data = await res.json();
+                
+                if (data.status === 'success') {
+                    localStorage.setItem('auth_token', data.token);
+                    loginBtn.textContent = 'Access Granted!';
+                    loginBtn.style.color = '#0c0e12';
+                    loginBtn.style.background = 'var(--neon-green)';
+                    loginBtn.style.borderColor = 'var(--neon-green)';
+                    
+                    setTimeout(() => {
+                        window.location.href = '/analytics';
+                    }, 500);
+                } else {
+                    throw new Error('Authentication failed');
+                }
+            } catch (err) {
+                console.error("Login failed:", err);
+                loginBtn.disabled = false;
+                loginBtn.textContent = 'Authenticate \u2192';
+                
+                errMsg.textContent = err.message || 'Unauthorized Access';
+                errMsg.classList.add('show');
+                
+                // Add error glow and trigger shake animation
+                loginCard.classList.add('error-glow', 'shake');
+                
+                // Remove shake class after animation finishes so it can be re-triggered
+                setTimeout(() => {
+                    loginCard.classList.remove('shake');
+                }, 400);
+            }
+        }
+    </script>
+</body>
+</html>

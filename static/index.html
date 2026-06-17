@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Radar // Real-time Transaction Security</title>
+    <!-- Google Fonts: Outfit & Fira Code -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    <!-- Tailwind Play CDN with Preflight disabled to support mic-btn styling without breaking layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            corePlugins: {
+                preflight: false,
+            }
+        }
+    </script>
+</head>
+<body>
+    <div class="cyber-overlay"></div>
+    
+    <header class="app-header">
+        <div class="header-logo">
+            <span class="pulse-icon"></span>
+            <h1>AEGIS <span class="header-divider">//</span> <span class="neon-text">FRAUD MITIGATION HUB</span></h1>
+        </div>
+        <div class="header-status">
+            <a href="/analytics" class="nav-btn">Historical Trends &rarr;</a>
+            <span class="status-indicator connected" id="connection-status">CONNECTED</span>
+            <button id="logout-btn" class="ml-4 px-4 py-1.5 text-xs font-sans tracking-widest uppercase font-semibold border border-slate-700 rounded text-slate-300 bg-slate-900 hover:bg-slate-800 hover:text-white transition-colors">LOGOUT</button>
+            <span class="status-meta">PORT: 9092 [MOCK-KAFKA]</span>
+        </div>
+    </header>
+
+    <main class="dashboard-grid">
+        <!-- STATS SECTION -->
+        <section class="stats-row">
+            <div class="stat-card">
+                <span class="stat-label">TOTAL ANALYZED</span>
+                <span class="stat-value" id="stat-total">0</span>
+                <span class="stat-desc">Real-time volume</span>
+            </div>
+            <div class="stat-card alert-border">
+                <span class="stat-label">FLAGGED TRANSACTIONS</span>
+                <span class="stat-value neon-red" id="stat-flagged">0</span>
+                <span class="stat-desc" id="stat-flagged-pct">0.00% fraud rate</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">AVG RISK SCORE</span>
+                <span class="stat-value" id="stat-risk">0.0%</span>
+                <span class="stat-desc" id="stat-anomaly-desc">Isolation Forest metric</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">HISTORICAL PRECISION</span>
+                <span class="stat-value neon-blue" id="stat-precision">100.0%</span>
+                <span class="stat-desc" id="stat-precision-desc">0 audited alerts</span>
+            </div>
+        </section>
+
+        <!-- MAIN SPLIT CONTENT -->
+        <div class="split-container">
+            <!-- LEFT PANEL: REALTIME LOG -->
+            <section class="panel log-panel">
+                <div class="panel-header">
+                    <h2>LIVE TRANSACTION FLOW</h2>
+                    <span class="panel-subtitle">Latest transaction activities & risk predictions</span>
+                </div>
+                <div class="log-container" id="log-list">
+                    <div class="log-placeholder">Waiting for incoming transactions from stream...</div>
+                </div>
+            </section>
+
+            <!-- RIGHT PANEL: ANALYTICS & ALERTS -->
+            <div class="right-column">
+                <!-- CHART CARD -->
+                <section class="panel chart-panel">
+                    <div class="panel-header">
+                        <h2>LIVE VOLUMES & FRAUD RATES</h2>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="live-chart"></canvas>
+                    </div>
+                </section>
+
+                <!-- SECURITY WARNINGS PANEL -->
+                <section class="panel alerts-panel">
+                    <div class="panel-header">
+                        <h2>CRITICAL WARNINGS</h2>
+                        <span class="alert-badge" id="alert-count-badge">0 NEW ALERTS</span>
+                    </div>
+                    <div class="alerts-container" id="alerts-list">
+                        <div class="alert-placeholder">No high-risk warnings active. System secure.</div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+ 
+    <!-- Slide-out Audit Panel Drawer -->
+    <div id="audit-panel" class="audit-panel">
+        <div class="audit-panel-header">
+            <h3>TRANSACTION AUDIT</h3>
+            <button id="close-audit-btn" class="close-btn">&times;</button>
+        </div>
+        <div class="audit-panel-body">
+            <div class="audit-tx-summary">
+                <div class="audit-field">
+                    <span class="field-label">Transaction ID</span>
+                    <span class="field-value font-mono" id="audit-tx-id">-</span>
+                </div>
+                <div class="audit-field">
+                    <span class="field-label">Cardholder</span>
+                    <span class="field-value" id="audit-cardholder">-</span>
+                </div>
+                <div class="audit-field">
+                    <span class="field-label">Merchant</span>
+                    <span class="field-value" id="audit-merchant">-</span>
+                </div>
+                <div class="audit-field">
+                    <span class="field-label">Amount</span>
+                    <span class="field-value highlight" id="audit-amount">$0.00</span>
+                </div>
+                <div class="audit-field">
+                    <span class="field-label">Location</span>
+                    <span class="field-value" id="audit-location">-</span>
+                </div>
+                <div class="audit-field">
+                    <span class="field-label">Anomaly Score</span>
+                    <span class="field-value font-mono" id="audit-anomaly-score">-</span>
+                </div>
+            </div>
+            
+            <!-- AI Security Copilot Panel -->
+            <div id="copilot-section" style="margin-bottom: 1.5rem; display: none;">
+                <button type="button" id="copilot-btn" class="nav-btn copilot-glow" style="width: 100%; justify-content: center; margin-bottom: 0.75rem;">🧠 Ask Copilot</button>
+                <div id="copilot-response" style="font-size: 0.8rem; line-height: 1.45; color: var(--text-secondary); background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: 6px; display: none; font-family: var(--font-sans);"></div>
+            </div>
+            
+            <form id="audit-form" class="audit-form">
+                <div class="form-group">
+                    <label for="audit-status-select">Audit Decision</label>
+                    <select id="audit-status-select" required>
+                        <option value="Confirmed Fraud">Confirmed Fraud</option>
+                        <option value="False Positive">False Positive</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="audit-notes-input">Analyst Notes</label>
+                    <textarea id="audit-notes-input" placeholder="Enter notes about cardholder confirmation, pattern match, etc..." rows="4"></textarea>
+                </div>
+                <button type="submit" class="submit-audit-btn">SUBMIT AUDIT DECISION</button>
+            </form>
+        </div>
+    </div>
+    <div id="audit-overlay" class="audit-overlay"></div>
+
+    <!-- Floating Data Chat Widget -->
+    <div class="chat-widget">
+        <!-- Toggle Button -->
+        <button id="chat-toggle" class="chat-toggle">
+            <svg style="width: 14px; height: 14px;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            </svg>
+            <span>Copilot</span>
+        </button>
+        
+        <!-- Chat Window Card -->
+        <div id="chat-window" class="chat-window" style="display: none;">
+            <!-- Chat Header -->
+            <div class="chat-header">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3>🧠 AI Security Copilot</h3>
+                    <button id="chat-close" class="close-btn" style="background: transparent; border: none; font-size: 1.25rem;">&times;</button>
+                </div>
+                <span class="chat-subtitle">// DB Query System</span>
+            </div>
+            
+            <!-- Chat Messages Area -->
+            <div id="chat-messages" class="chat-messages">
+                <div class="chat-bubble ai-bubble">
+                    Hello! I'm your Data Copilot. Ask me anything about transaction volumes, merchants, locations, or audited alerts.
+                </div>
+            </div>
+            
+            <!-- Chat Footer Input -->
+            <form id="chat-form" class="chat-footer" onsubmit="sendChatMessage(event)">
+                <div style="position: relative; flex-grow: 1; display: flex; align-items: center;">
+                    <input type="text" id="chat-input" placeholder="Ask a question about data..." required autocomplete="off">
+                    <button type="button" id="mic-btn" class="p-2 text-slate-400 hover:text-cyan-400 transition-all duration-200" style="position: absolute; right: 8px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; outline: none; padding: 4px;">
+                        <!-- Microphone icon SVG -->
+                        <svg style="width: 14px; height: 14px;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                        </svg>
+                    </button>
+                </div>
+                <button type="submit" class="chat-send-btn">Send</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // App logic
+        const logList = document.getElementById('log-list');
+        const alertsList = document.getElementById('alerts-list');
+        const alertBadge = document.getElementById('alert-count-badge');
+        const connStatus = document.getElementById('connection-status');
+        
+        // Stats elements
+        const statTotal = document.getElementById('stat-total');
+        const statFlagged = document.getElementById('stat-flagged');
+        const statFlaggedPct = document.getElementById('stat-flagged-pct');
+        const statRisk = document.getElementById('stat-risk');
+        const statAnomalyDesc = document.getElementById('stat-anomaly-desc');
+        const statPrecision = document.getElementById('stat-precision');
+        const statPrecisionDesc = document.getElementById('stat-precision-desc');
+
+        // Audit Panel Selectors
+        const auditPanel = document.getElementById('audit-panel');
+        const auditOverlay = document.getElementById('audit-overlay');
+        const closeAuditBtn = document.getElementById('close-audit-btn');
+        const auditForm = document.getElementById('audit-form');
+        const auditStatusSelect = document.getElementById('audit-status-select');
+        const auditNotesInput = document.getElementById('audit-notes-input');
+
+        // Chat Selectors
+        const chatToggle = document.getElementById('chat-toggle');
+        const chatWindow = document.getElementById('chat-window');
+        const chatClose = document.getElementById('chat-close');
+        const chatInput = document.getElementById('chat-input');
+        const chatMessages = document.getElementById('chat-messages');
+
+        // Audit Field Selectors
+        const auditTxId = document.getElementById('audit-tx-id');
+        const auditCardholder = document.getElementById('audit-cardholder');
+        const auditMerchant = document.getElementById('audit-merchant');
+        const auditAmount = document.getElementById('audit-amount');
+        const auditLocation = document.getElementById('audit-location');
+        const auditAnomalyScore = document.getElementById('audit-anomaly-score');
+
+        // Internal stats
+        let totalCount = 0;
+        let flaggedCount = 0;
+        let runningRiskSum = 0;
+        let runningAnomalySum = 0;
+        let totalAlerts = 0;
+
+        // Chart configuration
+        const ctx = document.getElementById('live-chart').getContext('2d');
+        const chartData = {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Approved Tx',
+                    data: [],
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.3,
+                    fill: true
+                },
+                {
+                    label: 'Flagged Tx',
+                    data: [],
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.3,
+                    fill: true
+                }
+            ]
+        };
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: chartData,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: '#94a3b8', font: { family: 'Outfit' } }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#64748b', font: { family: 'Fira Code', size: 10 } },
+                        grid: { color: 'rgba(100, 116, 139, 0.05)' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: '#64748b', font: { family: 'Outfit' }, precision: 0 },
+                        grid: { color: 'rgba(100, 116, 139, 0.05)' }
+                    }
+                }
+            }
+        });
+
+        // Initialize historical data
+        async function fetchHistory() {
+            try {
+                const res = await fetch('/api/history');
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                const history = await res.json();
+                
+                if (history.length > 0) {
+                    logList.innerHTML = '';
+                }
+                
+                // Process in chronological order
+                history.forEach(tx => processTransaction(tx, false));
+                updateCharts();
+            } catch (err) {
+                console.error("Failed to fetch transaction history:", err);
+            }
+        }
+
+        // Format raw features to hide complexity but present data
+        function formatFeatures(tx) {
+            const keys = Object.keys(tx).filter(k => k.startsWith('V'));
+            const numFeatures = keys.length;
+            const avgVal = keys.reduce((acc, k) => acc + Math.abs(tx[k]), 0) / numFeatures;
+            return `PCA Features: ${numFeatures} dim, Mean Magnitude: ${avgVal.toFixed(3)}`;
+        }
+
+        // Process a single transaction payload
+        function processTransaction(tx, animate = true) {
+            totalCount++;
+            runningRiskSum += tx.risk_score;
+            runningAnomalySum += tx.anomaly_score;
+            
+            const isFraud = tx.prediction === 1;
+            if (isFraud) {
+                flaggedCount++;
+            }
+
+            // Update stats
+            statTotal.textContent = totalCount.toLocaleString();
+            statFlagged.textContent = flaggedCount.toLocaleString();
+            
+            const fraudRate = (flaggedCount / totalCount) * 100;
+            statFlaggedPct.textContent = `${fraudRate.toFixed(2)}% fraud rate`;
+            
+            const avgRisk = runningRiskSum / totalCount;
+            statRisk.textContent = `${avgRisk.toFixed(1)}%`;
+            
+            const avgAnomaly = runningAnomalySum / totalCount;
+            statAnomalyDesc.textContent = `Avg Anomaly: ${avgAnomaly.toFixed(4)}`;
+
+            // Create Log Row Element
+            const row = document.createElement('div');
+            row.className = `log-row ${isFraud ? 'flagged-row' : ''} ${animate ? 'animate-slide' : ''}`;
+            
+            // Set styles if audited
+            const auditStatus = tx.audit_status || 'Unreviewed';
+            if (auditStatus === 'False Positive') {
+                row.classList.add('status-false-positive');
+            } else if (auditStatus === 'Confirmed Fraud') {
+                row.classList.add('status-confirmed-fraud');
+            }
+            
+            const riskClass = tx.risk_score > 75 ? 'text-red' : (tx.risk_score > 40 ? 'text-yellow' : 'text-green');
+            
+            row.innerHTML = `
+                <div class="row-meta">
+                    <span class="tx-id">${tx.transaction_id}</span>
+                    <span class="tx-anomaly" style="color: var(--text-secondary);">Anomaly Score: <strong style="font-family: var(--font-mono); color: ${tx.anomaly_score < 0 ? 'var(--neon-red)' : 'var(--neon-green)'};">${tx.anomaly_score.toFixed(4)}</strong></span>
+                    <span class="tx-time">${tx.timestamp.split(' ')[1]}</span>
+                </div>
+                <div class="row-body">
+                    <div class="row-info">
+                        <span class="tx-cardholder">${tx.cardholder}</span>
+                        <span class="tx-merchant">at <strong>${tx.merchant}</strong></span>
+                        <span class="tx-card-meta">${tx.card_brand} (${tx.card_number}) • ${tx.location}</span>
+                        <span class="tx-technical">${formatFeatures(tx)}</span>
+                    </div>
+                    <div class="row-scoring">
+                        <span class="tx-amount">$${tx.Amount.toFixed(2)}</span>
+                        <div class="risk-indicator">
+                            <span class="risk-badge ${riskClass}">${tx.risk_score}% Risk</span>
+                            <span class="status-badge ${isFraud ? 'status-flagged' : 'status-approved'}">${tx.status}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Bind metadata for drawer click
+            row.dataset.txId = tx.transaction_id;
+            row.dataset.cardholder = tx.cardholder;
+            row.dataset.merchant = tx.merchant;
+            row.dataset.txId = tx.transaction_id;
+            row.dataset.cardholder = tx.cardholder;
+            row.dataset.merchant = tx.merchant;
+            row.dataset.amount = tx.Amount.toFixed(2);
+            row.dataset.location = tx.location;
+            row.dataset.anomalyScore = tx.anomaly_score.toFixed(4);
+            row.dataset.status = auditStatus;
+            row.dataset.notes = tx.analyst_notes || '';
+            row.dataset.prediction = tx.prediction;
+            row.dataset.riskScore = tx.risk_score;
+            
+            // Build simplified features json for Aegis prompt
+            const featureKeys = Object.keys(tx).filter(k => k.startsWith('V'));
+            const pcaFeatures = {};
+            featureKeys.forEach(k => { pcaFeatures[k] = parseFloat(tx[k].toFixed(4)); });
+            row.dataset.featuresJson = JSON.stringify(pcaFeatures);
+
+            // Add Click listener to open audit panel drawer
+            row.addEventListener('click', () => {
+                auditTxId.textContent = row.dataset.txId;
+                auditCardholder.textContent = row.dataset.cardholder;
+                auditMerchant.textContent = row.dataset.merchant;
+                auditAmount.textContent = `$${row.dataset.amount}`;
+                auditLocation.textContent = row.dataset.location;
+                auditAnomalyScore.textContent = row.dataset.anomalyScore;
+                
+                auditStatusSelect.value = row.dataset.status === 'Unreviewed' ? 'Confirmed Fraud' : row.dataset.status;
+                auditNotesInput.value = row.dataset.notes;
+                
+                // Toggle Copilot section visibility
+                const copilotSection = document.getElementById('copilot-section');
+                const copilotBtn = document.getElementById('copilot-btn');
+                const copilotResponse = document.getElementById('copilot-response');
+                
+                copilotBtn.disabled = false;
+                copilotBtn.textContent = '🧠 Ask Copilot';
+                copilotResponse.style.display = 'none';
+                copilotResponse.textContent = '';
+                
+                if (row.dataset.prediction === '1') {
+                    copilotSection.style.display = 'block';
+                    // Bind data to button
+                    copilotBtn.dataset.txId = row.dataset.txId;
+                    copilotBtn.dataset.cardholder = row.dataset.cardholder;
+                    copilotBtn.dataset.merchant = row.dataset.merchant;
+                    copilotBtn.dataset.amount = row.dataset.amount;
+                    copilotBtn.dataset.location = row.dataset.location;
+                    copilotBtn.dataset.anomalyScore = row.dataset.anomalyScore;
+                    copilotBtn.dataset.riskScore = row.dataset.riskScore;
+                    copilotBtn.dataset.featuresJson = row.dataset.featuresJson;
+                } else {
+                    copilotSection.style.display = 'none';
+                }
+                
+                auditPanel.classList.add('open');
+                auditOverlay.classList.add('open');
+            });
+
+            // Remove placeholder if present
+            const placeholder = logList.querySelector('.log-placeholder');
+            if (placeholder) {
+                logList.innerHTML = '';
+            }
+
+            // Insert at top of the log
+            logList.insertBefore(row, logList.firstChild);
+
+            // Keep log size bounded in UI
+            if (logList.children.length > 50) {
+                logList.removeChild(logList.lastChild);
+            }
+
+            // Add Critical Warning Alert if fraudulent
+            if (isFraud) {
+                totalAlerts++;
+                alertBadge.textContent = `${totalAlerts} NEW ALERTS`;
+                alertBadge.classList.add('pulse-badge');
+
+                const alertBox = document.createElement('div');
+                alertBox.className = 'alert-card animate-flash';
+                alertBox.innerHTML = `
+                    <div class="alert-header">
+                        <span class="alert-icon">⚠️</span>
+                        <strong>HIGH RISK ALERT: ${tx.transaction_id}</strong>
+                    </div>
+                    <div class="alert-body">
+                        Transaction for $${tx.Amount.toFixed(2)} by ${tx.cardholder} at ${tx.merchant} in ${tx.location} flagged by Isolation Forest.
+                    </div>
+                    <div class="alert-footer">
+                        <span>Score: ${tx.anomaly_score.toFixed(4)} (${tx.risk_score}% Risk)</span>
+                        <span>Score Date: ${tx.timestamp}</span>
+                    </div>
+                `;
+
+                // Remove placeholder
+                const alertPlaceholder = alertsList.querySelector('.alert-placeholder');
+                if (alertPlaceholder) {
+                    alertsList.innerHTML = '';
+                }
+
+                alertsList.insertBefore(alertBox, alertsList.firstChild);
+
+                if (alertsList.children.length > 15) {
+                    alertsList.removeChild(alertsList.lastChild);
+                }
+            }
+        }
+
+        // Live chart aggregation
+        let bucketSize = 10; // aggregate every 10 transactions
+        let currentApprovedBucket = 0;
+        let currentFlaggedBucket = 0;
+        let countInCurrentBucket = 0;
+
+        function updateCharts() {
+            // Recalculate buckets based on total logged
+            // For live charting, we'll plot a point every time we collect 5 transactions
+            // to show time series aggregates of approvals vs flags.
+        }
+
+        function trackChartTx(tx) {
+            const isFraud = tx.prediction === 1;
+            if (isFraud) {
+                currentFlaggedBucket++;
+            } else {
+                currentApprovedBucket++;
+            }
+            countInCurrentBucket++;
+
+            if (countInCurrentBucket >= 5) {
+                const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                
+                // Add to chart datasets
+                chart.data.labels.push(nowStr);
+                chart.data.datasets[0].data.push(currentApprovedBucket);
+                chart.data.datasets[1].data.push(currentFlaggedBucket);
+
+                // Bound datasets
+                if (chart.data.labels.length > 15) {
+                    chart.data.labels.shift();
+                    chart.data.datasets[0].data.shift();
+                    chart.data.datasets[1].data.shift();
+                }
+
+                chart.update('none'); // Update without full animation for performance
+
+                // Reset buckets
+                currentApprovedBucket = 0;
+                currentFlaggedBucket = 0;
+                countInCurrentBucket = 0;
+            }
+        }
+
+        // Toggle Drawer Audit panel
+        function closeDrawer() {
+            auditPanel.classList.remove('open');
+            auditOverlay.classList.remove('open');
+            auditForm.reset();
+        }
+        closeAuditBtn.addEventListener('click', closeDrawer);
+        auditOverlay.addEventListener('click', closeDrawer);
+
+        // Fetch Precision metrics
+        async function fetchPrecisionMetrics() {
+            try {
+                const res = await fetch('/api/historical-metrics');
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                const metrics = await res.json();
+                statPrecision.textContent = `${metrics.precision.toFixed(1)}%`;
+                statPrecisionDesc.textContent = `${metrics.total_audited} audited alerts (${metrics.confirmed_fraud} fraud)`;
+            } catch (err) {
+                console.error("Failed to fetch precision metrics:", err);
+            }
+        }
+
+        // Form Submit PUT handler
+        auditForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const txId = auditTxId.textContent;
+            const status = auditStatusSelect.value;
+            const notes = auditNotesInput.value;
+            
+            try {
+                const res = await fetch(`/api/alerts/${txId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: status, notes: notes })
+                });
+                const result = await res.json();
+                
+                if (result.status === 'success') {
+                    // Update DOM row styling
+                    const rows = document.querySelectorAll('.log-row');
+                    rows.forEach(row => {
+                        if (row.dataset.txId === txId) {
+                            row.dataset.status = status;
+                            row.dataset.notes = notes;
+                            
+                            row.classList.remove('status-false-positive', 'status-confirmed-fraud');
+                            if (status === 'False Positive') {
+                                row.classList.add('status-false-positive');
+                            } else if (status === 'Confirmed Fraud') {
+                                row.classList.add('status-confirmed-fraud');
+                            }
+                        }
+                    });
+                    
+                    closeDrawer();
+                    fetchPrecisionMetrics();
+                } else {
+                    alert(`Error submitting audit: ${result.message}`);
+                }
+            } catch (err) {
+                console.error("Failed to submit audit:", err);
+                alert("Network error submitting audit decision.");
+            }
+        });
+
+        // Typewriter Effect Function
+        function typeWriter(element, text, speed = 12) {
+            element.textContent = '';
+            element.style.display = 'block';
+            let i = 0;
+            function type() {
+                if (i < text.length) {
+                    element.textContent += text.charAt(i);
+                    i++;
+                    setTimeout(type, speed);
+                }
+            }
+            type();
+        }
+
+        // AI Copilot Click Handler
+        const copilotBtn = document.getElementById('copilot-btn');
+        const copilotResponse = document.getElementById('copilot-response');
+
+        copilotBtn.addEventListener('click', async () => {
+            copilotBtn.disabled = true;
+            copilotBtn.textContent = '🧠 Analyzing Alert...';
+            copilotResponse.style.display = 'block';
+            copilotResponse.textContent = 'Consulting Aegis Security model...';
+            copilotResponse.style.color = 'var(--text-muted)';
+
+            const payload = {
+                transaction_id: copilotBtn.dataset.txId,
+                cardholder: copilotBtn.dataset.cardholder,
+                merchant: copilotBtn.dataset.merchant,
+                amount: parseFloat(copilotBtn.dataset.amount),
+                location: copilotBtn.dataset.location,
+                anomaly_score: parseFloat(copilotBtn.dataset.anomalyScore),
+                risk_score: parseFloat(copilotBtn.dataset.riskScore),
+                features_json: copilotBtn.dataset.featuresJson
+            };
+
+            try {
+                const res = await fetch('/api/copilot/explain', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const result = await res.json();
+                if (res.ok && result.status === 'success') {
+                    copilotResponse.style.color = 'var(--text-secondary)';
+                    typeWriter(copilotResponse, result.explanation);
+                } else {
+                    copilotResponse.textContent = `Error: ${result.detail || 'Could not fetch explanation.'}`;
+                    copilotResponse.style.color = 'var(--neon-red)';
+                }
+            } catch (err) {
+                console.error("Copilot request failed:", err);
+                copilotResponse.textContent = 'Copilot network request failed.';
+                copilotResponse.style.color = 'var(--neon-red)';
+            } finally {
+                copilotBtn.disabled = false;
+                copilotBtn.textContent = '🧠 Ask Copilot';
+            }
+        });
+
+        // Setup WebSockets
+        let ws;
+        function connectWS() {
+            const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${wsProtocol}//${window.location.host}/ws`;
+            
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = () => {
+                console.log("WebSocket stream connected.");
+                connStatus.textContent = "CONNECTED";
+                connStatus.className = "status-indicator connected";
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const payload = JSON.parse(event.data);
+                    if (payload.type === 'batch') {
+                        const txList = payload.data;
+                        txList.forEach((tx, idx) => {
+                            // Only animate fraudulent items or the final item in the batch
+                            const isFraud = tx.prediction === 1;
+                            const shouldAnimate = isFraud || (idx === txList.length - 1);
+                            processTransaction(tx, shouldAnimate);
+                            trackChartTx(tx);
+                        });
+                    } else {
+                        const tx = payload.type === 'single' ? payload.data : payload;
+                        processTransaction(tx, true);
+                        trackChartTx(tx);
+                    }
+                } catch (err) {
+                    console.error("Error parsing streaming message:", err);
+                }
+            };
+
+            ws.onclose = (event) => {
+                if (event.code === 1008) {
+                    console.log("WebSocket connection rejected: Unauthenticated. Redirecting to login...");
+                    window.location.href = '/login';
+                    return;
+                }
+                console.log("WebSocket stream disconnected. Reconnecting in 2s...");
+                connStatus.textContent = "DISCONNECTED";
+                connStatus.className = "status-indicator disconnected";
+                setTimeout(connectWS, 2000);
+            };
+
+            ws.onerror = (err) => {
+                console.error("WebSocket error:", err);
+                ws.close();
+            };
+        }
+
+        // Initialize Page
+        fetchHistory()
+            .then(fetchPrecisionMetrics)
+            .then(connectWS);
+
+        // Secure Logout Controller
+        window.addEventListener('click', function(e) {
+            if (e.target && e.target.id === 'logout-btn') {
+                e.preventDefault();
+                // Clear session cookie
+                document.cookie = "session_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+                // Clear authentication state
+                localStorage.removeItem('auth_token');
+                // Force redirect back to front gate
+                window.location.href = '/login';
+            }
+        });
+
+        // Floating Chat Widget Toggle Handlers
+        if (chatToggle && chatWindow) {
+            chatToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const isClosed = chatWindow.style.display === 'none';
+                if (isClosed) {
+                    chatWindow.style.display = 'flex';
+                    chatInput.focus();
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                } else {
+                    chatWindow.style.display = 'none';
+                }
+            });
+        }
+
+        if (chatClose && chatWindow) {
+            chatClose.addEventListener('click', (e) => {
+                e.stopPropagation();
+                chatWindow.style.display = 'none';
+            });
+        }
+
+        // Close chat window if clicked outside of it
+        document.addEventListener('click', (e) => {
+            if (chatWindow && chatWindow.style.display !== 'none') {
+                const isClickInside = chatWindow.contains(e.target) || chatToggle.contains(e.target);
+                if (!isClickInside) {
+                    chatWindow.style.display = 'none';
+                }
+            }
+        });
+
+        // Typewriter effect inside bubbles
+        function chatTypeWriter(element, text, speed = 8) {
+            element.textContent = '';
+            let i = 0;
+            function type() {
+                if (i < text.length) {
+                    element.textContent += text.charAt(i);
+                    i++;
+                    if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight;
+                    setTimeout(type, speed);
+                }
+            }
+            type();
+        }
+
+        // Form chat submission handler
+        async function sendChatMessage(e) {
+            if (e) e.preventDefault();
+            if (!chatInput || !chatMessages) return;
+            const messageText = chatInput.value.trim();
+            if (!messageText) return;
+
+            // Append User Message bubble
+            const userBubble = document.createElement('div');
+            userBubble.className = 'chat-bubble user-bubble';
+            userBubble.textContent = messageText;
+            chatMessages.appendChild(userBubble);
+            
+            // Clear input & scroll
+            chatInput.value = '';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            // Append Typing Indicator
+            const typingBubble = document.createElement('div');
+            typingBubble.className = 'chat-bubble ai-bubble typing-bubble';
+            typingBubble.id = 'chat-typing-indicator';
+            typingBubble.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+            chatMessages.appendChild(typingBubble);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const res = await fetch('/api/copilot/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: messageText })
+                });
+
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const result = await res.json();
+                
+                const indicator = document.getElementById('chat-typing-indicator');
+                if (indicator) indicator.remove();
+
+                const aiBubble = document.createElement('div');
+                if (result.status === 'success') {
+                    aiBubble.className = 'chat-bubble ai-bubble';
+                    chatMessages.appendChild(aiBubble);
+                    chatTypeWriter(aiBubble, result.response);
+
+                    if ('speechSynthesis' in window) {
+                        // Cancel any ongoing speech so responses don't overlap
+                        window.speechSynthesis.cancel();
+
+                        const utterance = new SpeechSynthesisUtterance(result.response);
+                        utterance.lang = 'en-US';
+                        utterance.rate = 1.0;  // Normal reading speed
+                        utterance.pitch = 1.0; // Clear, professional pitch
+
+                        window.speechSynthesis.speak(utterance);
+                    }
+                } else {
+                    aiBubble.className = 'chat-bubble ai-bubble error';
+                    chatMessages.appendChild(aiBubble);
+                    chatTypeWriter(aiBubble, result.response || 'Critical: Chat request failed.');
+                }
+            } catch (err) {
+                console.error("Chat request failed:", err);
+                const indicator = document.getElementById('chat-typing-indicator');
+                if (indicator) indicator.remove();
+
+                const errorBubble = document.createElement('div');
+                errorBubble.className = 'chat-bubble ai-bubble error';
+                errorBubble.textContent = 'Connection error. Copilot could not reach database.';
+                chatMessages.appendChild(errorBubble);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+        }
+
+        // Expose globally for inline form attributes
+        window.sendChatMessage = sendChatMessage;
+
+        // Web Speech API Voice Recognition
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            let isListening = false;
+            const micBtn = document.getElementById('mic-btn');
+
+            if (micBtn) {
+                micBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isListening) {
+                        recognition.start();
+                    } else {
+                        recognition.stop();
+                    }
+                });
+            }
+
+            recognition.onstart = () => {
+                isListening = true;
+                if (micBtn) {
+                    micBtn.classList.add('text-red-500', 'animate-pulse');
+                    micBtn.classList.remove('text-slate-400');
+                }
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                if (micBtn) {
+                    micBtn.classList.remove('text-red-500', 'animate-pulse');
+                    micBtn.classList.add('text-slate-400');
+                }
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                if (chatInput) {
+                    chatInput.value = transcript;
+                }
+            };
+        } else {
+            console.log("Web Speech API not supported in this browser.");
+        }
+    </script>
+</body>
+</html>

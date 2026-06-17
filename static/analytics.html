@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Radar // Historical Analytics</title>
+    <!-- Google Fonts: Outfit & Fira Code -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                        mono: ['Fira Code', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Custom styles to augment Tailwind and style dynamic elements */
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0b0f19;
+        }
+        /* Custom scrollbar for chat messages */
+        #chat-messages::-webkit-scrollbar {
+            width: 4px;
+        }
+        #chat-messages::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #chat-messages::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.1);
+            border-radius: 4px;
+        }
+        #chat-messages::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.2);
+        }
+        /* Style the dynamic bubbles injected by JS */
+        .chat-bubble {
+            font-size: 0.8rem;
+            line-height: 1.45;
+            padding: 0.75rem 1rem;
+            border-radius: 12px;
+            max-width: 85%;
+            word-wrap: break-word;
+            animation: bubbleFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .user-bubble {
+            background-color: rgba(8, 47, 73, 0.4) !important; /* bg-cyan-950/40 */
+            border: 1px solid rgba(21, 94, 117, 0.3) !important; /* border-cyan-800/30 */
+            color: #f1f5f9;
+            align-self: flex-end;
+            border-bottom-right-radius: 2px;
+            box-shadow: 0 4px 12px rgba(8, 47, 73, 0.2);
+            padding: 0.75rem 1rem;
+        }
+        .ai-bubble {
+            background-color: rgba(30, 41, 59, 0.8) !important; /* bg-slate-800/80 */
+            border: 1px solid rgba(71, 85, 105, 0.5) !important; /* border-slate-700/50 */
+            color: #e2e8f0;
+            align-self: flex-start;
+            border-bottom-left-radius: 2px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            padding: 0.75rem 1rem;
+        }
+        .ai-bubble.error {
+            border-color: rgba(239, 68, 68, 0.3) !important;
+            color: #f87171 !important;
+            background-color: rgba(239, 68, 68, 0.03) !important;
+        }
+        /* Typing animation bubble styling */
+        .typing-bubble {
+            display: flex;
+            gap: 0.25rem;
+            align-items: center;
+            padding: 0.6rem 0.85rem !important;
+            align-self: flex-start;
+        }
+        .typing-dot {
+            width: 5px;
+            height: 5px;
+            background: #94a3b8;
+            border-radius: 50%;
+            animation: bounce 1.2s infinite ease-in-out;
+        }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+        }
+        @keyframes bubbleFadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes spinnerRotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .spinner {
+            border: 2px solid rgba(251, 191, 36, 0.2);
+            border-top: 2px solid #fbbf24;
+            border-radius: 50%;
+            width: 14px;
+            height: 14px;
+            animation: spinnerRotate 1s linear infinite;
+            display: inline-block;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animation-fadeInUp {
+            animation: fadeInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-[#0b0f19] text-slate-200 min-h-screen font-sans relative overflow-x-hidden pb-12">
+    <!-- Subtle Background Radial Gradients -->
+    <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div class="absolute -top-[40%] -left-[20%] w-[80%] h-[80%] rounded-full bg-cyan-500/5 blur-[120px]"></div>
+        <div class="absolute -bottom-[30%] -right-[10%] w-[60%] h-[70%] rounded-full bg-blue-600/5 blur-[100px]"></div>
+    </div>
+
+    <!-- Navigation Header -->
+    <header class="relative z-10 border-b border-slate-800/80 bg-slate-900/40 backdrop-blur-md sticky top-0 px-6 py-4">
+        <div class="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <!-- Glowing indicator dot -->
+                <span class="relative flex h-2.5 w-2.5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                </span>
+                <div>
+                    <h1 class="text-lg font-bold tracking-wider text-slate-100 uppercase">
+                        AEGIS // FRAUD MITIGATION HUB <span class="text-slate-700 font-light mx-2">|</span> <span class="text-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.25)] font-medium">Historical Analytics</span>
+                    </h1>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3">
+                <span id="retrain-status" class="text-xs font-mono text-slate-400" style="display: none;"></span>
+                <button id="retrain-btn" class="px-4 py-2 rounded-lg border border-amber-500/30 bg-amber-500/5 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold uppercase tracking-wider transition-all duration-200 shadow-lg shadow-amber-500/5 hover:shadow-amber-500/20">
+                    Trigger AI Retraining
+                </button>
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950/40 text-xs text-slate-300">
+                    <label for="days-range" class="font-mono text-slate-400">RANGE:</label>
+                    <select id="days-range" class="bg-transparent text-slate-100 border-none outline-none cursor-pointer focus:ring-0">
+                        <option value="7" class="bg-slate-950 text-slate-100">7 Days</option>
+                        <option value="30" selected class="bg-slate-950 text-slate-100">30 Days</option>
+                        <option value="90" class="bg-slate-950 text-slate-100">90 Days</option>
+                    </select>
+                </div>
+                <a href="/dashboard" class="px-4 py-2 rounded-lg border border-slate-800 hover:border-cyan-500/50 bg-slate-950/40 hover:bg-cyan-500/5 text-slate-300 hover:text-cyan-400 text-xs font-semibold uppercase tracking-wider transition-all duration-200">
+                    ← Live Dashboard
+                </a>
+                <button id="logout-btn" class="ml-4 px-4 py-1.5 text-xs font-sans tracking-widest uppercase font-semibold border border-slate-700 rounded text-slate-300 bg-slate-900 hover:bg-slate-800 hover:text-white transition-colors">LOGOUT</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="relative z-10 max-w-[1600px] mx-auto px-6 py-8 flex flex-col gap-8">
+        <!-- STATS SECTION -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <!-- Defended Capital Card -->
+            <div class="relative overflow-hidden bg-slate-900/40 backdrop-blur-md border border-slate-800/60 border-t-2 border-t-cyan-500 rounded-xl p-6 shadow-xl transition-all duration-300 hover:bg-slate-800/50 hover:border-slate-700">
+                <span class="text-slate-400 text-xs tracking-widest uppercase font-semibold mb-1 block">Total Capital Defended</span>
+                <div class="text-3xl font-mono font-bold tracking-tight text-white mb-2" id="metric-capital-defended">$0.00</div>
+                <span class="text-slate-500 text-xs">Confirmed Fraud volume saved</span>
+            </div>
+            
+            <!-- False Positive Rate Card -->
+            <div class="relative overflow-hidden bg-slate-900/40 backdrop-blur-md border border-slate-800/60 border-t-2 border-t-rose-500 rounded-xl p-6 shadow-xl transition-all duration-300 hover:bg-slate-800/50 hover:border-slate-700">
+                <span class="text-slate-400 text-xs tracking-widest uppercase font-semibold mb-1 block">Avg False Positive Rate</span>
+                <div class="text-3xl font-mono font-bold tracking-tight text-white mb-2" id="metric-fp-rate">0.0%</div>
+                <span class="text-slate-500 text-xs">Flagged alerts audited as false alarm</span>
+            </div>
+            
+            <!-- Total Audited Card -->
+            <div class="relative overflow-hidden bg-slate-900/40 backdrop-blur-md border border-slate-800/60 border-t-2 border-t-slate-500 rounded-xl p-6 shadow-xl transition-all duration-300 hover:bg-slate-800/50 hover:border-slate-700">
+                <span class="text-slate-400 text-xs tracking-widest uppercase font-semibold mb-1 block">Total Audited Alerts</span>
+                <div class="text-3xl font-mono font-bold tracking-tight text-white mb-2" id="metric-total-audited">0</div>
+                <span class="text-slate-500 text-xs">Analyst-confirmed outcomes</span>
+            </div>
+        </section>
+
+        <!-- LIVE SECURITY STREAM CARD -->
+        <section class="rounded-xl border border-slate-800/60 bg-slate-900/40 backdrop-blur-md p-6 shadow-xl flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-xs font-semibold tracking-widest text-slate-400 uppercase mb-1">LIVE SECURITY STREAM // REAL-TIME ANOMALIES</h2>
+                    <span class="text-xs text-slate-500 block">Streaming system anomaly logs and model parsing events</span>
+                </div>
+                <!-- Glowing red live indicator dot -->
+                <span class="relative flex h-2 w-2">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                </span>
+            </div>
+            <!-- Log feed feed -->
+            <div id="anomaly-log-feed" class="h-[180px] overflow-y-auto bg-slate-950/80 border border-slate-850 rounded-lg p-4 font-mono text-[11px] flex flex-col gap-2 scroll-smooth">
+                <div class="text-slate-500">// System initialized. Awaiting network packets...</div>
+            </div>
+        </section>
+
+        <!-- CHARTS SECTION -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Chart Container 1 -->
+            <div class="rounded-xl border border-slate-800 bg-slate-900/40 backdrop-blur-sm p-6 shadow-xl shadow-black/10 flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-sm font-bold text-slate-200 uppercase tracking-wider">Alert Volume & Defended Capital</h2>
+                    <span class="text-xs text-slate-500 block">Daily count of flagged alerts and cumulative cash defended</span>
+                </div>
+                <div class="h-[380px] relative w-full flex-grow">
+                    <canvas id="analyticsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Chart Container 2 -->
+            <div class="rounded-xl border border-slate-800 bg-slate-900/40 backdrop-blur-sm p-6 shadow-xl shadow-black/10 flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-sm font-bold text-slate-200 uppercase tracking-wider">Analyst Audit Dispositions</h2>
+                    <span class="text-xs text-slate-500 block">Daily breakdown of Confirmed Fraud vs. False Positives</span>
+                </div>
+                <div class="h-[380px] relative w-full flex-grow">
+                    <canvas id="dispositionChart"></canvas>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Chat Backdrop Overlay -->
+    <div id="chat-overlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 transition-opacity duration-300 opacity-0 pointer-events-none"></div>
+
+    <!-- Floating Data Chat Toggle Button -->
+    <button id="chat-toggle" class="fixed bottom-6 right-6 z-50 flex items-center justify-center bg-slate-900/90 border border-cyan-500/40 text-cyan-400 p-4 rounded-full hover:bg-cyan-500 hover:text-slate-950 transition-all duration-300 shadow-[0_0_15px_rgba(34,211,238,0.25)] hover:shadow-[0_0_25px_rgba(34,211,238,0.5)] focus:outline-none group">
+        <!-- Pulse ring element -->
+        <span class="absolute inset-0 rounded-full border border-cyan-400/60 animate-ping group-hover:hidden"></span>
+        <!-- Security/chat icon SVG -->
+        <svg class="h-6 w-6 relative z-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+        </svg>
+    </button>
+    
+    <!-- Chat Window Card (Slide-out panel) -->
+    <div id="chat-window" class="fixed right-0 top-0 h-full w-full sm:w-[450px] z-40 bg-slate-900/95 border-l border-slate-800/80 backdrop-blur-xl shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out translate-x-full">
+        <!-- Chat Header -->
+        <div class="px-5 py-4 border-b border-slate-800/80 bg-slate-950/60 flex flex-col gap-0.5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <h3 class="text-sm font-extrabold text-slate-100 tracking-wider">🧠 AI Security Copilot</h3>
+                    <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                </div>
+                <!-- Close Button -->
+                <button id="chat-close" class="text-slate-400 hover:text-slate-100 text-2xl font-light focus:outline-none transition-colors duration-150">&times;</button>
+            </div>
+            <span class="font-mono text-[10px] text-slate-500 uppercase tracking-widest">// DB Query System</span>
+        </div>
+        
+        <!-- Chat Messages Area -->
+        <div id="chat-messages" class="flex-grow p-5 overflow-y-auto flex flex-col gap-3">
+            <div class="text-xs bg-slate-800/80 border border-slate-700/50 text-slate-200 p-3 rounded-xl rounded-bl-sm self-start max-w-[85%] leading-relaxed shadow-sm">
+                Hello! I'm your Data Copilot. Ask me anything about transaction volumes, merchants, locations, or audited alerts.
+            </div>
+        </div>
+        
+        <!-- Chat Footer Input -->
+        <div class="p-4 border-t border-slate-800/80 bg-slate-950/40 flex gap-2">
+            <form id="chat-form" class="flex w-full gap-2 items-center" onsubmit="sendChatMessage(event)">
+                <div class="relative flex-grow">
+                    <input type="text" id="chat-input" placeholder="Ask a question about data..." required autocomplete="off" class="w-full bg-slate-950 border border-slate-800/80 rounded-lg text-slate-100 text-xs px-3 py-2 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/30 transition-all duration-200 placeholder:text-slate-600">
+                </div>
+                <button type="button" id="mic-btn" class="p-2 text-slate-400 hover:text-cyan-400 transition-all duration-200">
+                    <!-- Microphone icon SVG -->
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                    </svg>
+                </button>
+                <button type="submit" class="bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500 text-cyan-400 hover:text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200 uppercase tracking-wider">Send</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Script Block -->
+    <script>
+        // Global variables for DOM elements and Chart instances
+        let rangeSelect = null;
+        let metricDefended = null;
+        let metricFpRate = null;
+        let metricAudited = null;
+        let chatInput = null;
+        let chatMessages = null;
+        let chatWindow = null;
+        let chatOverlay = null;
+
+        let volumeCapitalChart = null;
+        let dispositionChart = null;
+
+        // Mock data constants for live security stream simulation
+        const mockNames = ["Alex Rivera", "Jordan Smith", "Morgan Chen", "Taylor Vance", "Sam Ellis", "Chris Casey"];
+        const mockMerchants = ["Apex Retailers", "Global Transact", "Velo Delivery", "Stellar Cloud", "Delta Fuel", "Prime Mart"];
+        const mockBrands = ["Visa", "Mastercard", "Amex"];
+
+        async function loadAnalytics() {
+            if (!rangeSelect) return;
+            const days = rangeSelect.value;
+            
+            try {
+                // Fetch daily trends data
+                const trendsRes = await fetch(`/api/analytics/trends?days=${days}`);
+                if (trendsRes.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                const trends = await trendsRes.json();
+                
+                // Fetch overall historical stats
+                const statsRes = await fetch('/api/historical-metrics');
+                if (statsRes.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                const stats = await statsRes.json();
+                
+                // Update Top Metric cards
+                updateMetrics(trends, stats);
+                
+                // Render the charts
+                renderCharts(trends);
+            } catch (err) {
+                console.error("Failed to load historical analytics:", err);
+            }
+        }
+
+        function updateMetrics(trends, stats) {
+            if (!metricDefended || !metricAudited || !metricFpRate) return;
+
+            // 1. Total Capital Defended: sum of capital defended across trends
+            const totalDefended = trends.reduce((acc, t) => acc + t.capital_defended, 0);
+            metricDefended.textContent = `$${totalDefended.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            
+            // 2. Total Audited Alerts: confirmed fraud + false positives from overall stats
+            const totalAudited = stats.total_audited;
+            metricAudited.textContent = totalAudited.toLocaleString();
+            
+            // 3. Avg False Positive Rate: False Positives / Total Audited
+            const fpRate = totalAudited > 0 ? (stats.false_positives / totalAudited) * 100 : 0.0;
+            metricFpRate.textContent = `${fpRate.toFixed(1)}%`;
+        }
+
+        function renderCharts(trends) {
+            const labels = trends.map(t => t.date);
+            
+            // Daily Alert Volume: true_positives + false_positives + unreviewed_alerts
+            const dailyAlertVolume = trends.map(t => t.true_positives + t.false_positives + t.unreviewed_alerts);
+            
+            // Calculate running cumulative Capital Defended
+            let cumulativeSum = 0;
+            const cumulativeDefended = trends.map(t => {
+                cumulativeSum += t.capital_defended;
+                return cumulativeSum;
+            });
+            
+            // Analyst dispositions
+            const trueFraud = trends.map(t => t.true_positives);
+            const falsePositives = trends.map(t => t.false_positives);
+
+            // Destroy previous chart instances if they exist
+            if (volumeCapitalChart) volumeCapitalChart.destroy();
+            if (dispositionChart) dispositionChart.destroy();
+
+            // Render Chart 1: Alert Volume (Bar) + Cumulative Defended Capital (Line)
+            const ctx1 = document.getElementById('analyticsChart');
+            if (ctx1) {
+                volumeCapitalChart = new Chart(ctx1.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Daily Alert Volume',
+                                data: dailyAlertVolume,
+                                backgroundColor: 'rgba(71, 85, 105, 0.4)',
+                                borderColor: '#475569',
+                                borderWidth: 1.5,
+                                yAxisID: 'y'
+                            },
+                            {
+                                label: 'Cumulative Defended Capital ($)',
+                                data: cumulativeDefended,
+                                type: 'line',
+                                borderColor: '#22d3ee',
+                                backgroundColor: 'rgba(34, 211, 238, 0.05)',
+                                borderWidth: 2,
+                                tension: 0.3,
+                                fill: true,
+                                yAxisID: 'y1'
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { labels: { color: '#94a3b8', font: { family: 'Outfit', size: 11 } } }
+                        },
+                        scales: {
+                            x: {
+                                ticks: { color: '#64748b', font: { family: 'Fira Code', size: 9 } },
+                                grid: { color: 'rgba(148, 163, 184, 0.03)' }
+                            },
+                            y: {
+                                type: 'linear',
+                                display: true,
+                                position: 'left',
+                                title: { display: true, text: 'Alert Count', color: '#64748b', font: { family: 'Outfit', size: 11 } },
+                                ticks: { color: '#64748b', precision: 0 },
+                                grid: { color: 'rgba(148, 163, 184, 0.05)' }
+                            },
+                            y1: {
+                                type: 'linear',
+                                display: true,
+                                position: 'right',
+                                title: { display: true, text: 'Capital Saved ($)', color: '#64748b', font: { family: 'Outfit', size: 11 } },
+                                ticks: { color: '#64748b' },
+                                grid: { drawOnChartArea: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Render Chart 2: Stacked Analyst Dispositions
+            const ctx2 = document.getElementById('dispositionChart');
+            if (ctx2) {
+                dispositionChart = new Chart(ctx2.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Confirmed True Fraud',
+                                data: trueFraud,
+                                backgroundColor: 'rgba(34, 211, 238, 0.75)',
+                                borderColor: '#22d3ee',
+                                borderWidth: 1
+                            },
+                            {
+                                label: 'False Positives',
+                                data: falsePositives,
+                                backgroundColor: 'rgba(71, 85, 105, 0.75)',
+                                borderColor: '#475569',
+                                borderWidth: 1
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { labels: { color: '#94a3b8', font: { family: 'Outfit', size: 11 } } }
+                        },
+                        scales: {
+                            x: {
+                                stacked: true,
+                                ticks: { color: '#64748b', font: { family: 'Fira Code', size: 9 } },
+                                grid: { color: 'rgba(148, 163, 184, 0.03)' }
+                            },
+                            y: {
+                                stacked: true,
+                                beginAtZero: true,
+                                ticks: { color: '#64748b', precision: 0 },
+                                grid: { color: 'rgba(148, 163, 184, 0.05)' }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        // Typewriter effect inside bubbles
+        function chatTypeWriter(element, text, speed = 8) {
+            element.textContent = '';
+            let i = 0;
+            function type() {
+                if (i < text.length) {
+                    element.textContent += text.charAt(i);
+                    i++;
+                    if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight;
+                    setTimeout(type, speed);
+                }
+            }
+            type();
+        }
+
+        // Simulated anomaly generator
+        function generateMockAlert() {
+            const date = new Date();
+            const timeStr = date.toTimeString().split(' ')[0];
+            const amount = parseFloat((Math.random() * 2400 + 10).toFixed(2));
+            const risk_score = parseFloat((Math.random() * 100).toFixed(1));
+            const isHighRisk = risk_score > 70;
+            return {
+                timestamp: timeStr,
+                cardholder: mockNames[Math.floor(Math.random() * mockNames.length)],
+                merchant: mockMerchants[Math.floor(Math.random() * mockMerchants.length)],
+                amount: amount,
+                risk_score: risk_score,
+                isHighRisk: isHighRisk,
+                card_brand: mockBrands[Math.floor(Math.random() * mockBrands.length)]
+            };
+        }
+
+        // Prepend log row into #anomaly-log-feed
+        function appendLiveAlert(data) {
+            const feed = document.getElementById('anomaly-log-feed');
+            if (!feed) return;
+
+            // Remove placeholder if present
+            const placeholder = feed.querySelector('.text-slate-500');
+            if (placeholder && placeholder.textContent.includes("System initialized")) {
+                placeholder.remove();
+            }
+
+            const row = document.createElement('div');
+            row.className = `flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 border-b border-slate-900/40 pb-1.5 animation-fadeInUp ${data.isHighRisk ? 'text-red-400 font-semibold' : 'text-slate-300'}`;
+            
+            const timeSpan = `<span class="text-slate-500 font-mono">[${data.timestamp}]</span>`;
+            const badgeSpan = data.isHighRisk 
+                ? `<span class="bg-red-950/50 border border-red-500/30 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider animate-pulse text-red-500 uppercase">⚠️ HIGH RISK</span>` 
+                : `<span class="bg-cyan-950/30 border border-cyan-500/20 px-1.5 py-0.5 rounded text-[10px] text-cyan-400 font-medium uppercase">✓ PARSED</span>`;
+
+            row.innerHTML = `
+                <div class="flex items-center gap-2 flex-wrap">
+                    ${timeSpan}
+                    ${badgeSpan}
+                    <span class="font-mono">User: <strong>${data.cardholder}</strong> | Merchant: <strong>${data.merchant}</strong> | Amt: <strong>$${data.amount.toFixed(2)}</strong></span>
+                </div>
+                <div class="font-mono text-right text-xs">
+                    Risk: <span class="font-bold">${data.risk_score}%</span>
+                </div>
+            `;
+
+            feed.insertBefore(row, feed.firstChild);
+
+            while (feed.children.length > 20) {
+                feed.removeChild(feed.lastChild);
+            }
+        }
+
+        // Trigger simulation ticks and append coordinates
+        function simulateLiveTick() {
+            const data = generateMockAlert();
+            appendLiveAlert(data);
+            
+            if (volumeCapitalChart && dispositionChart) {
+                // 1. Update Chart 1 (Daily volume + Defended Capital)
+                volumeCapitalChart.data.labels.push(data.timestamp);
+                volumeCapitalChart.data.datasets[0].data.push(1);
+                
+                const lastVal = volumeCapitalChart.data.datasets[1].data.slice(-1)[0] || 0;
+                volumeCapitalChart.data.datasets[1].data.push(lastVal + (data.isHighRisk ? data.amount : 0));
+                
+                if (volumeCapitalChart.data.labels.length > 15) {
+                    volumeCapitalChart.data.labels.shift();
+                    volumeCapitalChart.data.datasets[0].data.shift();
+                    volumeCapitalChart.data.datasets[1].data.shift();
+                }
+                volumeCapitalChart.update();
+                
+                // 2. Update Chart 2 (Analyst dispositions)
+                dispositionChart.data.labels.push(data.timestamp);
+                dispositionChart.data.datasets[0].data.push(data.isHighRisk ? 1 : 0);
+                dispositionChart.data.datasets[1].data.push(data.isHighRisk ? 0 : 1);
+                
+                if (dispositionChart.data.labels.length > 15) {
+                    dispositionChart.data.labels.shift();
+                    dispositionChart.data.datasets[0].data.shift();
+                    dispositionChart.data.datasets[1].data.shift();
+                }
+                dispositionChart.update();
+            }
+        }
+
+        // Form chat submission handler
+        async function sendChatMessage(e) {
+            if (e) e.preventDefault();
+            if (!chatInput || !chatMessages) return;
+            const messageText = chatInput.value.trim();
+            if (!messageText) return;
+
+            // Append User Message bubble
+            const userBubble = document.createElement('div');
+            userBubble.className = 'chat-bubble user-bubble';
+            userBubble.textContent = messageText;
+            chatMessages.appendChild(userBubble);
+            
+            // Clear input & scroll
+            chatInput.value = '';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            // Append Typing Indicator
+            const typingBubble = document.createElement('div');
+            typingBubble.className = 'chat-bubble ai-bubble typing-bubble';
+            typingBubble.id = 'chat-typing-indicator';
+            typingBubble.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+            chatMessages.appendChild(typingBubble);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const res = await fetch('/api/copilot/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: messageText })
+                });
+
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const result = await res.json();
+                
+                const indicator = document.getElementById('chat-typing-indicator');
+                if (indicator) indicator.remove();
+
+                const aiBubble = document.createElement('div');
+                if (result.status === 'success') {
+                    aiBubble.className = 'chat-bubble ai-bubble';
+                    chatMessages.appendChild(aiBubble);
+                    chatTypeWriter(aiBubble, result.response);
+
+                    if ('speechSynthesis' in window) {
+                        // Cancel any ongoing speech so responses don't overlap
+                        window.speechSynthesis.cancel();
+
+                        const utterance = new SpeechSynthesisUtterance(result.response);
+                        utterance.lang = 'en-US';
+                        utterance.rate = 1.0;  // Normal reading speed
+                        utterance.pitch = 1.0; // Clear, professional pitch
+
+                        window.speechSynthesis.speak(utterance);
+                    }
+                } else {
+                    aiBubble.className = 'chat-bubble ai-bubble error';
+                    chatMessages.appendChild(aiBubble);
+                    chatTypeWriter(aiBubble, result.response || 'Critical: Chat request failed.');
+                }
+            } catch (err) {
+                console.error("Chat request failed:", err);
+                const indicator = document.getElementById('chat-typing-indicator');
+                if (indicator) indicator.remove();
+
+                const errorBubble = document.createElement('div');
+                errorBubble.className = 'chat-bubble ai-bubble error';
+                errorBubble.textContent = 'Connection error. Copilot could not reach database.';
+                chatMessages.appendChild(errorBubble);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+        }
+
+        // Expose globally for inline form attributes
+        window.sendChatMessage = sendChatMessage;
+
+        // Safely initialize everything inside DOMContentLoaded
+        document.addEventListener('DOMContentLoaded', () => {
+            // Assign global references
+            rangeSelect = document.getElementById('days-range');
+            metricDefended = document.getElementById('metric-capital-defended');
+            metricFpRate = document.getElementById('metric-fp-rate');
+            metricAudited = document.getElementById('metric-total-audited');
+            chatInput = document.getElementById('chat-input');
+            chatMessages = document.getElementById('chat-messages');
+            chatWindow = document.getElementById('chat-window');
+            chatOverlay = document.getElementById('chat-overlay');
+            
+            const chatToggle = document.getElementById('chat-toggle');
+            const chatClose = document.getElementById('chat-close');
+            const retrainBtn = document.getElementById('retrain-btn');
+            const retrainStatus = document.getElementById('retrain-status');
+
+            // Bind Event Listeners
+            if (rangeSelect) {
+                rangeSelect.addEventListener('change', loadAnalytics);
+            }
+
+            if (chatToggle && chatWindow && chatOverlay) {
+                chatToggle.addEventListener('click', () => {
+                    const isClosed = chatWindow.classList.contains('translate-x-full');
+                    if (isClosed) {
+                        chatWindow.classList.remove('translate-x-full');
+                        chatOverlay.classList.remove('opacity-0', 'pointer-events-none');
+                        chatOverlay.classList.add('opacity-100', 'pointer-events-auto');
+                        chatInput.focus();
+                        chatMessages.scrollTop = chatMessages.scrollHeight;
+                    } else {
+                        chatWindow.classList.add('translate-x-full');
+                        chatOverlay.classList.remove('opacity-100', 'pointer-events-auto');
+                        chatOverlay.classList.add('opacity-0', 'pointer-events-none');
+                    }
+                });
+            }
+
+            if (chatClose && chatWindow && chatOverlay) {
+                chatClose.addEventListener('click', () => {
+                    chatWindow.classList.add('translate-x-full');
+                    chatOverlay.classList.remove('opacity-100', 'pointer-events-auto');
+                    chatOverlay.classList.add('opacity-0', 'pointer-events-none');
+                });
+            }
+
+            if (chatOverlay && chatWindow) {
+                chatOverlay.addEventListener('click', () => {
+                    chatWindow.classList.add('translate-x-full');
+                    chatOverlay.classList.remove('opacity-100', 'pointer-events-auto');
+                    chatOverlay.classList.add('opacity-0', 'pointer-events-none');
+                });
+            }
+
+            if (retrainBtn && retrainStatus) {
+                retrainBtn.addEventListener('click', async () => {
+                    retrainBtn.disabled = true;
+                    retrainBtn.innerHTML = '<span class="spinner"></span> Retraining...';
+                    retrainStatus.style.display = 'inline-block';
+                    retrainStatus.style.color = '#cbd5e1';
+                    retrainStatus.textContent = 'Retraining Random Forest model...';
+
+                    try {
+                        const response = await fetch('/api/model/retrain', { method: 'POST' });
+                        const result = await response.json();
+
+                        if (result.status === 'success') {
+                            retrainStatus.textContent = 'Model live!';
+                            retrainStatus.style.color = '#34d399';
+                            await loadAnalytics();
+                        } else {
+                            retrainStatus.textContent = `Error: ${result.message}`;
+                            retrainStatus.style.color = '#f87171';
+                        }
+                    } catch (err) {
+                        console.error("Retraining request failed:", err);
+                        retrainStatus.textContent = 'Retraining failed (network error).';
+                        retrainStatus.style.color = '#f87171';
+                    } finally {
+                        retrainBtn.disabled = false;
+                        retrainBtn.textContent = 'Trigger AI Retraining';
+                        setTimeout(() => {
+                            retrainStatus.style.display = 'none';
+                        }, 5000);
+                    }
+                });
+            }
+
+
+            // Run initial analytics load
+            loadAnalytics();
+            
+            // Start real-time simulated alerts streaming every 3 seconds
+            setInterval(simulateLiveTick, 3000);
+        });
+
+        // Secure Logout Controller
+        window.addEventListener('click', function(e) {
+            if (e.target && e.target.id === 'logout-btn') {
+                e.preventDefault();
+                // Clear session cookie
+                document.cookie = "session_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+                // Clear authentication state
+                localStorage.removeItem('auth_token');
+                // Force redirect back to front gate
+                window.location.href = '/login';
+            }
+        });
+        // Web Speech API Voice Recognition
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            let isListening = false;
+            const micBtn = document.getElementById('mic-btn');
+            const chatInput = document.getElementById('chat-input');
+
+            if (micBtn) {
+                micBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    if (!isListening) {
+                        recognition.start();
+                    } else {
+                        recognition.stop();
+                    }
+                });
+            }
+
+            recognition.onstart = () => {
+                isListening = true;
+                if (micBtn) {
+                    micBtn.classList.add('text-red-500', 'animate-pulse');
+                    micBtn.classList.remove('text-slate-400');
+                }
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                if (micBtn) {
+                    micBtn.classList.remove('text-red-500', 'animate-pulse');
+                    micBtn.classList.add('text-slate-400');
+                }
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                if (chatInput) {
+                    chatInput.value = transcript;
+                }
+            };
+        } else {
+            console.log("Web Speech API not supported in this browser.");
+        }
+    </script>
+</body>
+</html>

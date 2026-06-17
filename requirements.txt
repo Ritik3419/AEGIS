@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+google-genai
+numpy
+joblib
+requests
+psycopg2-binary
+redis
+
